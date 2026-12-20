@@ -1,0 +1,143 @@
+# =============================================================================
+# Provider 配置 — 一切外部 API 可插拔
+#
+# 对应知识库: 27_TOOL_LAYER.md §6
+# 原则: 换服务商 = 只改此文件，零代码改动
+#
+# 结构:
+#   <provider_name>:
+#     type: "openai_compatible" | "custom" | "local"
+#     base_url: ...
+#     api_key_env: 环境变量名
+#     model: 默认模型
+#     options: 提供商专属配置
+#     fallback: 降级链 [provider_name, ...]
+#
+# 所有工具通过 ProviderRegistry.resolve(tool.spec.provider) 拿到后端
+# =============================================================================
+
+# ── DeepSeek (主模型) ─────────────────────────────────────────
+deepseek:
+  type: openai_compatible
+  base_url: https://api.deepseek.com
+  api_key_env: DEEPSEEK_API_KEY
+  model: deepseek-v4-pro
+  options:
+    thinking_default: enabled
+    requires_reasoning_echo: true
+    supported_efforts: [high, max]
+    max_stream_reconnects: 3
+
+deepseek_flash:
+  type: openai_compatible
+  base_url: https://api.deepseek.com
+  api_key_env: DEEPSEEK_API_KEY
+  model: deepseek-flash
+  options:
+    thinking_default: disabled
+    requires_reasoning_echo: false
+
+muze:
+  type: openai_responses
+  base_url: https://api.muzeai.top/v1
+  api_key_env: MUZE_API_KEY
+  model: gpt-6.1-sol
+
+# ── 视觉 (主力: MiMo-V2.5, 备份: Qwen3.6-Flash) ───────────────
+vision:
+  type: openai_compatible
+  base_url: https://api.xiaomimimo.com/v1   # 实测 api.mimo.ai 不可达(000); xiaomimimo.com 可达(401=需认证)
+  api_key_env: MIMO_API_KEY
+  model: MiMo-V2.5
+  options:
+    max_tokens: 1500          # 实测: 300不够 (推理token吃输出空间)
+    supports_image: true
+    supports_structured_output: true
+  fallback:
+    - vision_qwen              # 降级链: Mimo → Qwen
+
+vision_qwen:
+  type: openai_compatible
+  base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api_key_env: DASHSCOPE_API_KEY
+  model: qwen3.6-flash
+  options:
+    supports_image: true
+    supports_structured_output: true
+
+# ── 论文搜索 ──────────────────────────────────────────────────
+arxiv:
+  type: custom
+  base_url: https://export.arxiv.org/api
+  api_key_env: ""             # ArXiv 免费，无需 key
+  options:
+    max_results: 20
+    timeout_s: 30
+
+semantic_scholar:
+  type: custom
+  base_url: https://api.semanticscholar.org/graph/v1
+  api_key_env: SEMANTIC_SCHOLAR_API_KEY
+  options:
+    fields: [title, abstract, authors, year, citationCount, url]
+
+# ── 联网搜索 ──────────────────────────────────────────────────
+web_search:
+  type: custom
+  base_url: ""
+  api_key_env: WEB_SEARCH_API_KEY
+  options:
+    engine: "auto"            # "google" | "bing" | "duckduckgo"
+  fallback:
+    - web_search_fallback
+
+web_search_fallback:
+  type: custom
+  base_url: https://api.duckduckgo.com
+  api_key_env: ""
+
+# ── WandB ─────────────────────────────────────────────────────
+wandb:
+  type: custom
+  base_url: https://api.wandb.ai
+  api_key_env: WANDB_API_KEY
+  options:
+    entity: ""
+    project: ""
+    timeout_s: 30
+
+# ── GitHub ────────────────────────────────────────────────────
+github:
+  type: custom
+  base_url: https://api.github.com
+  api_key_env: GITHUB_TOKEN
+  options:
+    accept: application/vnd.github+json
+
+# ── HuggingFace ───────────────────────────────────────────────
+huggingface:
+  type: custom
+  base_url: https://huggingface.co/api
+  api_key_env: HF_TOKEN
+  options:
+    timeout_s: 30
+
+# ── Codex CLI (本地代码执行) ────────────────────────────────────
+# M32 (2026-08-06): 此前缺失 — codex_exec.py 声明 provider="codex" 但 providers.yaml 无此条目
+codex:
+  type: local
+  base_url: ""               # 本地 Codex CLI, 不走 HTTP
+  api_key_env: ""            # 用系统已安装的 codex 命令
+  options:
+    timeout_s: 600
+    worktree_enabled: true
+    git_isolation: true
+
+# ── SLURM ─────────────────────────────────────────────────────
+slurm:
+  type: local
+  base_url: ""               # SSH to cluster head node
+  options:
+    partition: gpu
+    account: ""
+    time_limit: "24:00:00"

@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite this software if you use it in your work."
+title: "Axiom: An Event-Driven Multi-Agent Runtime"
+authors:
+  - name: "Axiom contributors"
+repository-code: "https://github.com/stellar888999-arch/Axiom"
+type: software
+version: "1.0.0"
+license: MIT

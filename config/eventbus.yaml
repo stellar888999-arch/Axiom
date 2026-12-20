@@ -1,0 +1,28 @@
+# ═══════════════════════════════════════════════════════════════════
+# ⚠️ M31 (2026-08-06): 此文件已废弃 — build_bus() 从未被调用
+# ═══════════════════════════════════════════════════════════════════
+#
+# 原用途: 一行配置切换事件总线后端 (31 §5.4)
+# 现实: daemon.main() 和 api_server 均硬编码 SQLiteEventBus(path)
+#   - daemon.py: SQLiteEventBus("state/event_bus.db")
+#   - api_server.py: get_event_bus() → SQLiteEventBus(...)
+#   build_bus() 函数存在但无调用方 → 此文件死配置。
+#
+# 如需恢复可插拔总线: 在各入口点调用 build_bus(load_yaml("config/eventbus.yaml"))
+# ═══════════════════════════════════════════════════════════════════
+
+# 事件总线配置 (31 §5.4 — 一行配置切换后端，业务代码零改动)
+#
+#   backend: sqlite        ← V0.2-V0.4 生产实现 (事务写锁，零依赖)
+#   backend: redis_streams ← Phase B 跨机信号出现时再加实现 (consumer group 替代游标)
+#   (RedisStreamsBus 实现存在后，把这里改成 redis 即可)
+
+backend: sqlite
+
+sqlite:
+  path: state/event_bus.db
+
+# Phase B 预留 (31 §5 触发信号出现后再填):
+# redis:
+#   url: redis://localhost:6379/0
+#   stream: agent_events

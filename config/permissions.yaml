@@ -1,0 +1,101 @@
+# 权限矩阵 (39 §3.4 + MA10 管理层扩展机制)
+#
+# 每 agent_type 一行 — 新增管理层 = 在这里加一行 + agent_templates.yaml 加模板 + main spawn (零代码)。
+# 语义 (39 §3.3):
+#   spawn:        该管理层能 spawn 的 worker 模板子集（委托子集，永不超生成者）
+#   direct_use:   可直接使用的能力白名单（main 硬约束 = 只读命令+git commit+协调）
+#   network:      网络能力（none / all / 子集）
+#   file_scope:   文件读写范围
+#
+# 通用规则自动继承（不因管理层类型变）: 委托子集 / 超权限需求回传 main / 不越级通信 /
+# 长期固定模型 (39 §5.1) / 写入经总闸（Memory/KB 写 → memory_manager）。
+#
+# 🔴 39 §3.5b (2026-08-04): 工作区只读全透明 — 所有 agent direct_use 都含 6 个只读工具
+#   (agent_tree / agent_state / memory_read / task_list / experiment_read / transfer_read)。
+#   读全透明不分层级 (防重复工作); 写仍不越级。
+
+# direct_use = 真实工具名 (ToolRegistry), 供 can_direct_use 强制执行 (42 P1-4)。
+# 可用工具: checkpoint code_search codex_exec data_register dataset_inspect doc_read eval
+#           file_read file_tree file_write git gpu_monitor isaac_sim job_launch kb_write
+#           metric_summary paper plot python ros2 shell train transfer wandb web_search
+#           agent_tree agent_state memory_read task_list experiment_read transfer_read (39 §3.5b 只读)
+
+main:
+  spawn: [planner, memory_manager, research, coding, experiment]   # 全部下级 + 审批同级
+  # 硬约束 (39 §3.3): 只读 + git commit + 协调。其余(paper/plot/web_search/wandb/train...)
+  #   仅可委托 — 直接用被 /api/tools/execute 403 拒绝
+  direct_use: [file_read, file_tree, doc_read, code_search, dataset_inspect, gpu_monitor,
+               metric_summary, git, visual_analyze, transfer,
+               agent_tree, agent_state, memory_read,
+               task_list, experiment_read, transfer_read]
+  network: all
+  file_scope: read_project, write_collab_archive
+
+planner:
+  spawn: []                # 无 spawn — 超权限 worker 需求回传 main (39 §3.2)
+  direct_use: [file_read, file_tree, doc_read, code_search, dataset_inspect, metric_summary,
+               visual_analyze, agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: none
+  file_scope: read_project
+
+memory_manager:
+  spawn: [archiver]        # 归档 worker (⊆自己)
+  direct_use: [kb_write, file_read, file_tree, doc_read,
+               agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: none
+  file_scope: memory, kb
+
+research:
+  spawn: [sub_research]    # 子调研 worker (⊆自己)
+  direct_use: [file_read, file_tree, doc_read, paper, web_search, metric_summary, code_search,
+               visual_analyze, transfer,
+               agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: [academic, web]
+  file_scope: read_project, research_kb
+
+coding:
+  spawn: []                # worker 不能 spawn (39 §3.2)
+  # N7: codex_exec — 复杂代码任务走 Codex CLI (隔离 worktree), 与 shell/python/git 平级
+  direct_use: [shell, python, codex_exec, file_read, file_tree, file_write, git, web_search,
+               code_search, agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: [web]
+  file_scope: worktree
+
+experiment:
+  spawn: []
+  direct_use: [gpu_monitor, metric_summary, job_launch, wandb,
+               data_register, checkpoint,
+               file_read, file_tree, web_search, agent_tree, agent_state, memory_read,
+               task_list, experiment_read, transfer_read]
+  network: [wandb, web]
+  file_scope: checkpoint, logs, experiment_state
+
+archiver:
+  spawn: []
+  direct_use: [file_read, file_tree, doc_read,
+               agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: none
+  file_scope: memory_read
+
+sub_research:
+  spawn: []
+  direct_use: [file_read, file_tree, doc_read, paper,
+               agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: [academic_subset]
+  file_scope: read_project
+
+# 🔴 2026-08-10 提示词审查修: reviewer 曾无权限行 → 模板声称只读能力全被拒。
+#   评审员由 Scheduler 临时 spawn, 纯只读 (KB + Memory 佐证)。
+reviewer:
+  spawn: []
+  direct_use: [file_read, file_tree, doc_read,
+               agent_tree, agent_state, memory_read, task_list,
+               experiment_read, transfer_read]
+  network: none
+  file_scope: read_project

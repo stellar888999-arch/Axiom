@@ -1,0 +1,82 @@
+# Agent 模板层 (21 §2 Q2 Template Layer — 静态 yaml)
+#
+# 池语义 (21 §2 Q1):
+#   static_core — main/planner/memory_manager，人类才能改（Static Core）
+#   worker      — Main spawn，长期任务（Dynamic Worker Pool）
+#   temporary   — 评审小组等，用完即杀（Temporary Instance Pool，registry 内部用）
+#
+# model_hint 是给成本感知调度器 (21 §4 Q3) 的建议，最终路由在 26_MODEL_ROUTING。
+
+main:
+  role: main
+  description: 主协调 agent — 任务分配/失败裁决/方向决策 + 协作编排 (39)
+  capabilities: [coordinate, decision, commit]   # MF3: commit 归 main (39 §3.6)
+  pool: static_core
+  system_prompt_ref: templates/main.md
+  model_hint: pro   # MF1: main 固定 Pro (39 §5.1, 修正 26 §2)
+
+planner:
+  role: planner
+  description: 规划 agent — 长任务拆解
+  capabilities: [planning]
+  pool: static_core
+  system_prompt_ref: templates/planner.md
+  model_hint: pro   # 🔴 38 C2 修正: 规格 26 = planner Pro (曾 flash 写反)
+
+memory_manager:
+  role: memory_manager
+  description: Memory 写锁消费者 (22, F-GAP-30) — 串行消费 MEMORY_SUMMARY / GIT_COMMIT_REQUEST
+  capabilities: [memory, commit]
+  pool: static_core
+  system_prompt_ref: templates/memory_manager.md
+  model_hint: flash
+
+coding:
+  role: coding_agent
+  description: 代码执行 worker — Codex 执行层
+  capabilities: [coding, debug]
+  pool: worker
+  system_prompt_ref: templates/coding.md
+  model_hint: flash   # 🔴 38 C2 修正: 规格 26 = coding Flash (曾 pro 写反; 方向性失败→Pro 24 §3)
+
+research:
+  role: research_agent
+  description: 调研 worker — 论文/资料检索
+  capabilities: [research, evaluation]
+  pool: worker
+  system_prompt_ref: templates/research.md
+  model_hint: flash
+
+experiment:
+  role: experiment_agent
+  description: 实验监控 worker — 训练状态/指标
+  capabilities: [evaluation, training_monitor]
+  pool: worker
+  system_prompt_ref: templates/experiment.md
+  model_hint: flash
+
+# MA10 管理层扩展 (39 §3.7): memory_manager→archiver / research→sub_research
+# 权限在 config/permissions.yaml 对应行 (委托子集), main 按配置 spawn — 零代码新增管理层
+archiver:
+  role: archiver_agent
+  description: 归档 worker — memory_manager 委托 (Memory/KB 只读 + 归档)
+  capabilities: [memory_read, archive]
+  pool: worker
+  system_prompt_ref: templates/archiver.md
+  model_hint: flash
+
+sub_research:
+  role: sub_research_agent
+  description: 子调研 worker — research 委托 (只读 + 部分学术源)
+  capabilities: [research, readonly]
+  pool: worker
+  system_prompt_ref: templates/sub_research.md
+  model_hint: flash
+
+reviewer:
+  role: reviewer_agent
+  description: 评审临时 — 纯只读 (39 §3.4), 无网络/无写权限, 用完即杀
+  capabilities: [review, readonly]
+  pool: worker
+  system_prompt_ref: templates/reviewer.md
+  model_hint: flash

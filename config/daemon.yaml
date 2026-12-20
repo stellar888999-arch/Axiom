@@ -1,0 +1,6 @@
+# daemon 周期维护配置 (TM-1, 2026-08-05) — 25 §9.1 A 类 tick 间隔参数化
+# 曾硬编码在 daemon.py; 现在统一配置, 调整零代码。
+poll_interval: 0.2            # 空闲轮询间隔秒数 (S2: 曾 0.5 → 0.2)
+cleanup_every: 600            # 每 N 轮 tick 做一次周期维护 (临时评审员 cleanup + 孤儿事件 + 过期事件)
+purge_done_after_s: 3600      # 清理 done/failed 事件: 超过此秒数 (P5-18)
+sweep_stale_cursor_after_s: 3600  # 死游标心跳阈值秒 (P5-22)
